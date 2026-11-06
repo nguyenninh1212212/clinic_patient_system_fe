@@ -42,6 +42,8 @@ import { NotificationDrawer } from "@/components/common/NotificationDrawer";
 import { ToastSnackbar } from "@/components/common/ToastSnackbar";
 import { AuthPage } from "@/features/auth/pages/AuthPage";
 import { AuthCallbackPage } from "@/features/auth/pages/AuthCallbackPage";
+import { PasswordRecoveryPage } from "@/features/auth/pages/PasswordRecoveryPage";
+import { CompletePhonePage } from "@/features/auth/pages/CompletePhonePage";
 import { DashboardPage } from "@/features/dashboard/pages/DashboardPage";
 import { ProfilePage } from "@/features/profile/pages/ProfilePage";
 import { DoctorDirectoryPage } from "@/features/documentation/doctors/pages/DoctorDirectoryPage";
@@ -59,6 +61,8 @@ const AppContent: React.FC = () => {
   );
   const { currentTab } = useAppSelector((state) => state.ui);
   const isAuthCallback = window.location.pathname === "/auth/callback";
+  const isPhoneCompletion = window.location.pathname === '/auth/complete-profile';
+  const isPasswordRecovery = ['/forgot-password', '/reset-password'].includes(window.location.pathname);
   const [pathname, setPathname] = useState(window.location.pathname);
   useEffect(() => {
     let readingUrl = false;
@@ -113,7 +117,7 @@ const AppContent: React.FC = () => {
   }, [dispatch, user?.role]);
 
   useEffect(() => {
-    if (isAuthCallback) {
+    if (isAuthCallback || isPasswordRecovery || isPhoneCompletion) {
       dispatch(setInitializing(false));
       return;
     }
@@ -144,7 +148,7 @@ const AppContent: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [dispatch, isAuthCallback]);
+  }, [dispatch, isAuthCallback, isPasswordRecovery, isPhoneCompletion]);
 
   useEffect(() => {
     if (isAuthenticated && accessToken) {
@@ -173,6 +177,13 @@ const AppContent: React.FC = () => {
 
   if (isAuthCallback) {
     return <AuthCallbackPage />;
+  }
+
+  if (isPasswordRecovery) {
+    return <PasswordRecoveryPage />;
+  }
+  if (isPhoneCompletion) {
+    return <CompletePhonePage />;
   }
 
   if (isInitializing) {

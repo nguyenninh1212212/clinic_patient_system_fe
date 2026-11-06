@@ -8,7 +8,7 @@ export const loginSchema = z.object({
 
 export const registerSchema = z.object({
   fullName: z.string().min(2, 'Vui lòng nhập họ và tên đầy đủ'),
-  phone: z.string().trim().min(1, 'Vui lòng nhập số điện thoại'),
+  phone: z.string().trim().regex(/^(?:0|\+?84)[35789]\d{8}$/, 'Vui lòng nhập số điện thoại Việt Nam hợp lệ'),
   email: z.string().trim().refine(
     (value) => !value || z.string().email().safeParse(value).success,
     'Địa chỉ email không đúng định dạng',

@@ -6,6 +6,16 @@ import { AuthResponse, IUser } from '@/types/index';
 export type PatientAuthProvider = 'LOCAL' | 'GOOGLE' | 'FACEBOOK';
 
 export const authApi = {
+  requestSocialPhone: (intent: string, phone: string): Promise<{ message: string }> =>
+    apiClient.post<{ message: string }>('/auth/patients/social/phone/request', { intent, phone }).then((r) => r.data),
+  completeSocialPhone: (intent: string, otp: string): Promise<AuthResponse> =>
+    apiClient.post<AuthResponse>('/auth/patients/social/phone/complete', { intent, otp }).then((r) => requirePatientSession(r.data)),
+  forgotPassword: (phone: string): Promise<{ message: string; challengeId: string; expiresAt: string }> =>
+    apiClient.post<{ message: string; challengeId: string; expiresAt: string }>('/auth/patients/forgot-password', { phone }).then((r) => r.data),
+
+  resetPassword: (challengeId: string, otp: string, password: string): Promise<{ message: string }> =>
+    apiClient.post<{ message: string }>('/auth/patients/reset-password', { challengeId, otp, password }).then((r) => r.data),
+
   login: (credentials: { identifier: string; password: string }): Promise<AuthResponse> =>
     apiClient.post<AuthResponse>('/auth/patients/login', credentials, {
       timeout: 3000,

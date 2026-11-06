@@ -73,7 +73,10 @@ apiClient.interceptors.response.use(
       originalRequest?.url?.includes('/auth/patients/refresh') ||
       originalRequest?.url?.includes('/auth/patients/me') ||
       originalRequest?.url?.includes('/auth/patients/login') ||
-      originalRequest?.url?.includes('/auth/patients/register') 
+      originalRequest?.url?.includes('/auth/patients/register') ||
+      originalRequest?.url?.includes('/auth/patients/forgot-password') ||
+      originalRequest?.url?.includes('/auth/patients/reset-password')
+      || originalRequest?.url?.includes('/auth/patients/social/phone/')
     ) {
       return Promise.reject(error);
     }

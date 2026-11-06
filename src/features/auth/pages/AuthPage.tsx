@@ -27,7 +27,7 @@ const loginSchema = z.object({
 });
 const registerSchema = z.object({
   fullName: z.string().min(2, "Vui lòng nhập họ và tên"),
-  phone: z.string().trim().min(1, "Vui lòng nhập số điện thoại"),
+  phone: z.string().trim().regex(/^(?:0|\+?84)[35789]\d{8}$/, "Vui lòng nhập số điện thoại Việt Nam hợp lệ"),
   email: z
     .string()
     .trim()
@@ -185,6 +185,9 @@ export const AuthPage: React.FC = () => {
                   startIcon={submitIcon}
                 >
                   Đăng nhập vào hệ thống
+                </Button>
+                <Button href="/forgot-password" disabled={isLoading}>
+                  Quên mật khẩu?
                 </Button>
               </Stack>
             </Box>
