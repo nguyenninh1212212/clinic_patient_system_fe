@@ -10,6 +10,7 @@ export const CompletePhonePage: React.FC = () => {
   const [intent] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('intent') || '');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -23,7 +24,16 @@ export const CompletePhonePage: React.FC = () => {
     return () => window.clearInterval(timer);
   }, []);
   const request = async () => {
-    const result = await authApi.requestSocialPhone(intent, phone.trim());
+    const compact = phone.trim().replace(/[\s().-]/g, '');
+    const local = compact.replace(/^(?:\+84|84)/, '0');
+    if (!/^0[35789]\d{8}$/.test(local)) {
+      setPhoneError('Vui l\u00f2ng nh\u1eadp s\u1ed1 di \u0111\u1ed9ng Vi\u1ec7t Nam h\u1ee3p l\u1ec7, v\u00ed d\u1ee5 0982782019 ho\u1eb7c +84982782019.');
+      return;
+    }
+    setPhoneError('');
+    const normalized = `+84${local.slice(1)}`;
+    const result = await authApi.requestSocialPhone(intent, normalized);
+    setPhone(normalized);
     setMessage(result.message);
     setSent(true);
     setOtp('');
@@ -55,7 +65,7 @@ export const CompletePhonePage: React.FC = () => {
           window.location.assign('/');
         });
       }}><Stack spacing={2}>
-        <TextField required fullWidth label="Số điện thoại" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} disabled={busy || sent} />
+        <TextField required fullWidth label="Số điện thoại" type="tel" autoComplete="tel" value={phone} onChange={(e) => { setPhone(e.target.value); setPhoneError(''); }} error={Boolean(phoneError)} helperText={phoneError || 'VD: 0982782019 ho\u1eb7c +84982782019'} placeholder="0982782019" slotProps={{ htmlInput: { inputMode: 'tel', maxLength: 24 } }} disabled={busy || sent} />
         {sent && <TextField required fullWidth label="Mã OTP" autoComplete="one-time-code" value={otp} onChange={(e) => setOtp(e.target.value)} slotProps={{ htmlInput: { inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6 } }} disabled={busy} />}
         <Button type="submit" variant="contained" disabled={busy}>{busy ? 'Đang xử lý…' : sent ? 'Xác minh và tiếp tục' : 'Gửi mã OTP'}</Button>
       </Stack></Box>}
