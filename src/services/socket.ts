@@ -20,7 +20,7 @@ export const connectNotificationsSocket = (
   }
 
   const baseUrl = getApiBaseUrl();
-  const socketUrl = new URL(baseUrl).origin;
+  const socketUrl = new URL(baseUrl, window.location.origin).origin;
 
   try {
     socket = io(socketUrl, {
