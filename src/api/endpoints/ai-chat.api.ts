@@ -17,21 +17,38 @@ export interface ChatResponse {
   finished: boolean;
   llm_used: boolean;
   warning?: string | null;
+  triage?: {
+    intent: 'medical_question' | 'hospital_info' | 'patient_record' | 'symptoms' | 'appointment' | 'other';
+    urgency: 'emergency' | 'urgent' | 'routine' | 'unknown';
+    symptoms: string[];
+    reason: string;
+    recommended_action: string;
+    suggested_department: string | null;
+    triage_source: string;
+  } | null;
   department_triage?: {
     suggested_department: string | null;
     score: number;
-    status: "suggested" | "ambiguous" | "insufficient_evidence";
+    status: "suggested" | "ambiguous" | "insufficient_evidence" | "emergency" | "urgent" | "routine" | "unknown";
     departments: { department: string; score: number; diseases: string[] }[];
   } | null;
 }
 
 export const aiChatApi = {
-  async send(message: string, conversationId: string): Promise<ChatResponse> {
+  async upload(file: File): Promise<{id: string; status: string}> {
+    const form = new FormData(); form.append('file', file);
+    const { data } = await apiClient.post<ApiResponse<{id: string; status: string}>>('/ai/chat/upload', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+    if (!data.data) throw new Error('Không nhận được mã tệp.');
+    return data.data;
+  },
+
+  async send(message: string, conversationId: string, documentIds: string[] = []): Promise<ChatResponse> {
     const { data } = await apiClient.post<ApiResponse<ChatResponse>>(
       "/ai/chat",
       {
         message,
         conversation_id: conversationId,
+        document_ids: documentIds,
       },
       { timeout: 75000 },
     );

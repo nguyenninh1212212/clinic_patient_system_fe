@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   CircularProgress,
   Fab,
   IconButton,
@@ -31,7 +32,7 @@ type Message = {
 };
 const welcome: Message = {
   role: "assistant",
-  text: "Xin chào! Bạn đang gặp triệu chứng gì? Hãy mô tả để tôi hỏi thêm và hỗ trợ tìm khoa khám phù hợp.",
+  text: "Xin chào! Tôi có thể giúp tra cứu hồ sơ và đơn thuốc của bạn, trả lời thông tin bệnh viện hoặc kiến thức sức khỏe, và gợi ý khoa khi bạn mô tả triệu chứng. Bạn muốn hỏi gì?",
 };
 
 function errorMessage(error: unknown): string {
@@ -50,6 +51,7 @@ export function PatientChatWidget() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
+  const [attachments, setAttachments] = useState<{ id: string; name: string }[]>([]);
   const conversationId = useRef<string | undefined>(undefined);
   const busy = useRef(false);
   const mounted = useRef(true);
@@ -66,6 +68,25 @@ export function PatientChatWidget() {
       end.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [messages, pending, open]);
 
+  async function attach(files: FileList | null) {
+    if (!files?.length || busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      for (const file of Array.from(files)) {
+        if (file.size > 15 * 1024 * 1024) throw new Error("Mỗi tệp tối đa 15 MB.");
+        const uploaded = await aiChatApi.upload(file);
+        setAttachments((items) => [...items, { id: uploaded.id, name: file.name }]);
+      }
+    } catch (cause) {
+      if (mounted.current) setError(errorMessage(cause));
+    } finally {
+      busy.current = false;
+      if (mounted.current) setPending(false);
+    }
+  }
+
   async function send() {
     const text = draft.trim();
     if (!text || text.length > 2000 || busy.current || finished) return;
@@ -76,16 +97,15 @@ export function PatientChatWidget() {
     setMessages((previous) => [...previous, { role: "user", text }]);
     try {
       conversationId.current ??= crypto.randomUUID();
-      const response = await aiChatApi.send(text, conversationId.current);
+      const response = await aiChatApi.send(text, conversationId.current, attachments.map((file) => file.id));
       if (!mounted.current) return;
       setMessages((previous) => [
         ...previous,
         { role: "assistant", text: response.message, response },
       ]);
+      setAttachments([]);
       setFinished(
-        response.finished ||
-          response.status === "completed" ||
-          response.status === "emergency",
+        response.finished || response.status === "emergency",
       );
       if (response.booking_recommendation) {
         dispatch(
@@ -128,6 +148,7 @@ export function PatientChatWidget() {
       conversationId.current = undefined;
       setMessages([welcome]);
       setDraft("");
+      setAttachments([]);
       setFinished(false);
     } catch (error) {
       if (mounted.current) setError(errorMessage(error));
@@ -166,13 +187,13 @@ export function PatientChatWidget() {
             gap: 1,
           }}
         >
-          <ChatOutlinedIcon /> Tìm khoa khám
+          <ChatOutlinedIcon /> Hỏi trợ lý AI
         </Fab>
       )}
       {open && (
         <Paper
           role="dialog"
-          aria-label="Trợ lý tìm khoa khám"
+          aria-label="Trợ lý sức khỏe AI"
           elevation={12}
           sx={{
             position: "fixed",
@@ -201,10 +222,10 @@ export function PatientChatWidget() {
             <ChatOutlinedIcon />
             <Box sx={{ flex: 1 }}>
               <Typography sx={{ fontWeight: 700 }}>
-                Trợ lý tìm khoa khám
+                Trợ lý sức khỏe AI
               </Typography>
               <Typography variant="caption">
-                Hỗ trợ theo triệu chứng của bạn
+                Hỏi đáp, tra cứu hồ sơ và hỗ trợ khám bệnh
               </Typography>
             </Box>
             <Tooltip title="Cuộc trò chuyện mới">
@@ -251,6 +272,7 @@ export function PatientChatWidget() {
             {messages.map((message, index) => {
               const response = message.response;
               const triage = response?.department_triage;
+              const showTriage = response?.triage?.intent === 'symptoms' || response?.triage?.intent === 'appointment';
               return (
                 <Box
                   key={index}
@@ -293,7 +315,20 @@ export function PatientChatWidget() {
                         {message.text}
                       </Typography>
                     )}
-                    {triage && response?.status !== "emergency" && (
+                    {response?.triage && showTriage && (
+                      <Alert
+                        severity={response.triage.urgency === "emergency" ? "error" : response.triage.urgency === "urgent" ? "warning" : "info"}
+                        sx={{ mt: 1.5, whiteSpace: "pre-wrap" }}
+                      >
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                          Mức độ cần xử lý: {({ emergency: "Cấp cứu", urgent: "Cần khám sớm", routine: "Thông thường", unknown: "Chưa đủ thông tin" }[response.triage.urgency])}
+                        </Typography>
+                        {!!response.triage.symptoms.length && <Typography variant="body2" sx={{ mt: 0.5 }}>Triệu chứng ghi nhận: {response.triage.symptoms.join(", ")}</Typography>}
+                        {!!response.triage.reason && <Typography variant="body2" sx={{ mt: 0.5 }}>{response.triage.reason}</Typography>}
+                        {!!response.triage.recommended_action && <Typography variant="body2" sx={{ mt: 0.5, fontWeight: 600 }}>{response.triage.recommended_action}</Typography>}
+                      </Alert>
+                    )}
+                    {triage && showTriage && response?.status !== "emergency" && (
                       <Box sx={{ mt: 1.5 }}>
                         {triage.status === "suggested" &&
                         triage.suggested_department ? (
@@ -341,7 +376,7 @@ export function PatientChatWidget() {
                         color="text.secondary"
                         sx={{ mt: 1, display: "block" }}
                       >
-                        Trợ lý đang dùng câu hỏi mẫu để tiếp tục hỗ trợ bạn.
+                        Lưu ý: {response.warning}
                       </Typography>
                     )}
                   </Box>
@@ -386,11 +421,13 @@ export function PatientChatWidget() {
               }}
               sx={{ p: 2, borderTop: 1, borderColor: "divider" }}
             >
+              {attachments.length > 0 && <Stack direction="row" spacing={0.5} sx={{ mb: 1, flexWrap: "wrap" }}>{attachments.map((file) => <Chip key={file.id} label={file.name} size="small" onDelete={() => setAttachments((items) => items.filter((item) => item.id !== file.id))} />)}</Stack>}
               <Stack
                 direction="row"
                 spacing={1}
                 sx={{ alignItems: "flex-start" }}
               >
+                <Button component="label" size="small" disabled={pending}>Tệp<input hidden type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.docx" onChange={(event) => { void attach(event.target.files); event.currentTarget.value = ""; }} /></Button>
                 <TextField
                   autoFocus
                   fullWidth
@@ -398,8 +435,8 @@ export function PatientChatWidget() {
                   minRows={1}
                   maxRows={4}
                   size="small"
-                  label="Mô tả triệu chứng"
-                  placeholder="Ví dụ: Tôi bị đau đầu từ sáng nay…"
+                  label="Bạn cần hỗ trợ gì?"
+                  placeholder="Ví dụ: Lần khám gần nhất của tôi? Bệnh viện mở cửa lúc nào? Tôi bị đau đầu…"
                   value={draft}
                   disabled={pending}
                   slotProps={{ htmlInput: { maxLength: 2000 } }}
