@@ -4,6 +4,7 @@ import type { ApiResponse } from "@/types/common.types";
 import type { DoctorDTO, SpecialtyDTO } from "@/types";
 
 export interface ChatResponse {
+  recognized_text?: string;
   booking_recommendation?: {
     status: "suggested" | "no_specialty" | "no_doctors" | "unavailable";
     message: string;
@@ -53,6 +54,17 @@ export const aiChatApi = {
       { timeout: 75000 },
     );
     if (!data.data) throw new Error("Phản hồi của trợ lý không hợp lệ.");
+    return data.data;
+  },
+  async voice(file: File, conversationId: string): Promise<ChatResponse> {
+    const form = new FormData();
+    form.append("file", file, file.name || "recording.wav");
+    form.append("conversation_id", conversationId);
+    const { data } = await apiClient.post<ApiResponse<ChatResponse>>("/ai/chat/voice", form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 300000,
+    });
+    if (!data.data) throw new Error("Không nhận được phản hồi từ trợ lý.");
     return data.data;
   },
   async reset(conversationId: string): Promise<void> {

@@ -17,6 +17,8 @@ import {
 import ChatOutlinedIcon from "@mui/icons-material/ChatOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import SendIcon from "@mui/icons-material/Send";
+import MicIcon from "@mui/icons-material/Mic";
+import StopIcon from "@mui/icons-material/Stop";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import { aiChatApi, type ChatResponse } from "@/api/endpoints/ai-chat.api";
 import { useAppDispatch } from "@/store";
@@ -24,6 +26,7 @@ import { ChatDoctorRecommendations } from "./ChatDoctorRecommendations";
 import { setSelectedDoctorForBooking } from "@/store/slices/profileSlice";
 import type { DoctorDTO } from "@/types";
 import { setCurrentTab, showRealtimeToast } from "@/store/slices/uiSlice";
+import { recordingToWav } from "../audio-utils";
 
 type Message = {
   role: "user" | "assistant";
@@ -63,11 +66,15 @@ export function PatientChatWidget() {
   const busy = useRef(false);
   const mounted = useRef(true);
   const end = useRef<HTMLDivElement>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const audioChunks = useRef<Blob[]>([]);
+  const [recording, setRecording] = useState(false);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      if (recorder.current?.state === "recording") recorder.current.stop();
     };
   }, []);
   useEffect(() => {
@@ -94,22 +101,25 @@ export function PatientChatWidget() {
     }
   }
 
-  async function send(messageText = draft) {
+  async function send(messageText = draft, voiceFile?: File) {
     const text = messageText.trim();
-    if (!text || text.length > 2000 || busy.current || finished) return;
+    if ((!text && !voiceFile) || text.length > 2000 || busy.current || finished) return;
     busy.current = true;
     setPending(true);
     setError(null);
     setDraft("");
-    setMessages((previous) => [...previous, { role: "user", text }]);
+    setMessages((previous) => [...previous, { role: "user", text: voiceFile ? "Đang gửi bản ghi âm…" : text }]);
     try {
       conversationId.current ??= crypto.randomUUID();
-      const response = await aiChatApi.send(text, conversationId.current, attachments.map((file) => file.id));
+      const response = voiceFile
+        ? await aiChatApi.voice(voiceFile, conversationId.current)
+        : await aiChatApi.send(text, conversationId.current, attachments.map((file) => file.id));
       if (!mounted.current) return;
-      setMessages((previous) => [
-        ...previous,
-        { role: "assistant", text: response.message, response },
-      ]);
+      setMessages((previous) => {
+        const next = [...previous];
+        if (voiceFile && response.recognized_text) next[next.length - 1] = { role: "user", text: response.recognized_text };
+        return [...next, { role: "assistant", text: response.message, response }];
+      });
       setAttachments([]);
       setFinished(
         response.finished || response.status === "emergency",
@@ -135,12 +145,53 @@ export function PatientChatWidget() {
     } catch (error) {
       if (!mounted.current) return;
       setError(errorMessage(error));
-      setDraft(text);
+      if (text) setDraft(text);
       // Keep the failed turn in the composer so the patient can retry or edit it.
       setMessages((previous) => previous.slice(0, -1));
     } finally {
       busy.current = false;
       if (mounted.current) setPending(false);
+    }
+  }
+
+  async function toggleRecording() {
+    if (busy.current || pending || finished) return;
+    if (recorder.current?.state === "recording") {
+      recorder.current.stop();
+      setRecording(false);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setError("Trình duyệt này không hỗ trợ ghi âm. Vui lòng nhập nội dung bằng bàn phím.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      audioChunks.current = [];
+      mediaRecorder.ondataavailable = (event) => { if (event.data.size) audioChunks.current.push(event.data); };
+      mediaRecorder.onstop = async () => {
+        if (mounted.current) setRecording(false);
+        stream.getTracks().forEach((track) => track.stop());
+        recorder.current = null;
+        if (!audioChunks.current.length || !mounted.current) return;
+        setPending(true);
+        setError(null);
+        try {
+          const wav = await recordingToWav(new Blob(audioChunks.current, { type: mediaRecorder.mimeType }));
+          await send("", wav);
+        } catch (cause) {
+          if (mounted.current) setError(errorMessage(cause));
+        } finally {
+          if (mounted.current) setPending(false);
+        }
+      };
+      recorder.current = mediaRecorder;
+      mediaRecorder.start();
+      setRecording(true);
+      setError(null);
+    } catch {
+      setError("Không thể truy cập micro. Hãy cấp quyền ghi âm rồi thử lại.");
     }
   }
 
@@ -270,7 +321,7 @@ export function PatientChatWidget() {
             </Typography>
           </Box>
           {messages.length === 1 && (
-            <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ px: 2, pt: 1.5 }}>
+            <Stack direction="row" spacing={0.75} useFlexGap sx={{ px: 2, pt: 1.5, flexWrap: "wrap" }}>
               {suggestedQuestions.map((question) => (
                 <Chip
                   key={question}
@@ -444,7 +495,8 @@ export function PatientChatWidget() {
               <Stack
                 direction="row"
                 spacing={1}
-                sx={{ alignItems: "flex-start" }}
+                useFlexGap
+                sx={{ alignItems: "flex-end" }}
               >
                 <Button component="label" size="small" disabled={pending}>Tệp<input hidden type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.docx" onChange={(event) => { void attach(event.target.files); event.currentTarget.value = ""; }} /></Button>
                 <TextField
@@ -472,10 +524,22 @@ export function PatientChatWidget() {
                     }
                   }}
                 />
+                <Tooltip title={recording ? "Dừng và gửi ghi âm" : "Ghi âm triệu chứng hoặc câu hỏi"}>
+                  <span>
+                    <IconButton
+                      color={recording ? "error" : "default"}
+                      disabled={pending}
+                      onClick={() => void toggleRecording()}
+                      aria-label={recording ? "Dừng và gửi ghi âm" : "Bắt đầu ghi âm"}
+                    >
+                      {recording ? <StopIcon /> : <MicIcon />}
+                    </IconButton>
+                  </span>
+                </Tooltip>
                 <IconButton
                   type="submit"
                   color="primary"
-                  disabled={pending || !draft.trim()}
+                  disabled={pending || !draft.trim() || recording}
                   aria-label="Gửi triệu chứng"
                 >
                   <SendIcon />

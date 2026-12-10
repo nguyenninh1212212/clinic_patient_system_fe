@@ -17,9 +17,14 @@ export function ChatDoctorRecommendations({
   return (
     <Stack spacing={1.5} sx={{ mt: 1.5 }}>
       <Alert
-        severity={recommendation.status === "suggested" ? "success" : "info"}
+        severity="info"
       >
-        {recommendation.message}
+        <>
+          <Typography variant="body2">{recommendation.message}</Typography>
+          <Typography variant="caption" sx={{ display: "block", mt: 0.5 }}>
+            Đây chỉ là gợi ý bác sĩ. Bạn cần tiếp tục chọn bác sĩ, hồ sơ, ngày và giờ rồi xác nhận; hiện chưa có lịch khám nào được đặt.
+          </Typography>
+        </>
       </Alert>
       {recommendation.doctors.slice(0, 3).map((doctor) => (
         <Box
