@@ -32,8 +32,15 @@ type Message = {
 };
 const welcome: Message = {
   role: "assistant",
-  text: "Xin chào! Tôi có thể giúp tra cứu hồ sơ và đơn thuốc của bạn, trả lời thông tin bệnh viện hoặc kiến thức sức khỏe, và gợi ý khoa khi bạn mô tả triệu chứng. Bạn muốn hỏi gì?",
+  text: "Xin chào! Tôi có thể tư vấn dịch vụ, giờ làm việc, thông tin bác sĩ và các khung giờ khám còn trống. Bạn cũng có thể hỏi về sức khỏe hoặc hồ sơ khám của mình.",
 };
+
+const suggestedQuestions = [
+  "Phòng khám có dịch vụ nào?",
+  "Giờ làm việc của phòng khám?",
+  "Có những bác sĩ và chuyên khoa nào?",
+  "Lịch khám nào còn trống trong 14 ngày tới?",
+];
 
 function errorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
@@ -87,8 +94,8 @@ export function PatientChatWidget() {
     }
   }
 
-  async function send() {
-    const text = draft.trim();
+  async function send(messageText = draft) {
+    const text = messageText.trim();
     if (!text || text.length > 2000 || busy.current || finished) return;
     busy.current = true;
     setPending(true);
@@ -222,10 +229,10 @@ export function PatientChatWidget() {
             <ChatOutlinedIcon />
             <Box sx={{ flex: 1 }}>
               <Typography sx={{ fontWeight: 700 }}>
-                Trợ lý sức khỏe AI
+                Trợ lý tư vấn AI
               </Typography>
               <Typography variant="caption">
-                Hỏi đáp, tra cứu hồ sơ và hỗ trợ khám bệnh
+                Dịch vụ · Giờ làm · Bác sĩ · Lịch khám
               </Typography>
             </Box>
             <Tooltip title="Cuộc trò chuyện mới">
@@ -262,6 +269,20 @@ export function PatientChatWidget() {
               Nếu cần cấp cứu, hãy đến cơ sở y tế ngay.
             </Typography>
           </Box>
+          {messages.length === 1 && (
+            <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ px: 2, pt: 1.5 }}>
+              {suggestedQuestions.map((question) => (
+                <Chip
+                  key={question}
+                  label={question}
+                  size="small"
+                  variant="outlined"
+                  disabled={pending}
+                  onClick={() => void send(question)}
+                />
+              ))}
+            </Stack>
+          )}
           <Stack
             role="log"
             aria-label="Nội dung trò chuyện"
@@ -323,8 +344,6 @@ export function PatientChatWidget() {
                         <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                           Mức độ cần xử lý: {({ emergency: "Cấp cứu", urgent: "Cần khám sớm", routine: "Thông thường", unknown: "Chưa đủ thông tin" }[response.triage.urgency])}
                         </Typography>
-                        {!!response.triage.symptoms.length && <Typography variant="body2" sx={{ mt: 0.5 }}>Triệu chứng ghi nhận: {response.triage.symptoms.join(", ")}</Typography>}
-                        {!!response.triage.reason && <Typography variant="body2" sx={{ mt: 0.5 }}>{response.triage.reason}</Typography>}
                         {!!response.triage.recommended_action && <Typography variant="body2" sx={{ mt: 0.5, fontWeight: 600 }}>{response.triage.recommended_action}</Typography>}
                       </Alert>
                     )}
