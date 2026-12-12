@@ -61,7 +61,6 @@ export function PatientChatWidget() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
-  const [attachments, setAttachments] = useState<{ id: string; name: string }[]>([]);
   const conversationId = useRef<string | undefined>(undefined);
   const busy = useRef(false);
   const mounted = useRef(true);
@@ -82,25 +81,6 @@ export function PatientChatWidget() {
       end.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [messages, pending, open]);
 
-  async function attach(files: FileList | null) {
-    if (!files?.length || busy.current) return;
-    busy.current = true;
-    setPending(true);
-    setError(null);
-    try {
-      for (const file of Array.from(files)) {
-        if (file.size > 15 * 1024 * 1024) throw new Error("Mỗi tệp tối đa 15 MB.");
-        const uploaded = await aiChatApi.upload(file);
-        setAttachments((items) => [...items, { id: uploaded.id, name: file.name }]);
-      }
-    } catch (cause) {
-      if (mounted.current) setError(errorMessage(cause));
-    } finally {
-      busy.current = false;
-      if (mounted.current) setPending(false);
-    }
-  }
-
   async function send(messageText = draft, voiceFile?: File) {
     const text = messageText.trim();
     if ((!text && !voiceFile) || text.length > 2000 || busy.current || finished) return;
@@ -113,14 +93,13 @@ export function PatientChatWidget() {
       conversationId.current ??= crypto.randomUUID();
       const response = voiceFile
         ? await aiChatApi.voice(voiceFile, conversationId.current)
-        : await aiChatApi.send(text, conversationId.current, attachments.map((file) => file.id));
+        : await aiChatApi.send(text, conversationId.current);
       if (!mounted.current) return;
       setMessages((previous) => {
         const next = [...previous];
         if (voiceFile && response.recognized_text) next[next.length - 1] = { role: "user", text: response.recognized_text };
         return [...next, { role: "assistant", text: response.message, response }];
       });
-      setAttachments([]);
       setFinished(
         response.finished || response.status === "emergency",
       );
@@ -206,7 +185,6 @@ export function PatientChatWidget() {
       conversationId.current = undefined;
       setMessages([welcome]);
       setDraft("");
-      setAttachments([]);
       setFinished(false);
     } catch (error) {
       if (mounted.current) setError(errorMessage(error));
@@ -489,29 +467,45 @@ export function PatientChatWidget() {
                 event.preventDefault();
                 void send();
               }}
-              sx={{ p: 2, borderTop: 1, borderColor: "divider" }}
+              sx={{ p: { xs: 1.25, sm: 2 }, borderTop: 1, borderColor: "divider" }}
             >
-              {attachments.length > 0 && <Stack direction="row" spacing={0.5} sx={{ mb: 1, flexWrap: "wrap" }}>{attachments.map((file) => <Chip key={file.id} label={file.name} size="small" onDelete={() => setAttachments((items) => items.filter((item) => item.id !== file.id))} />)}</Stack>}
-              <Stack
-                direction="row"
-                spacing={1}
-                useFlexGap
-                sx={{ alignItems: "flex-end" }}
+              <Box
+                sx={{
+                  border: 1,
+                  borderColor: recording ? "error.main" : "divider",
+                  borderRadius: 2,
+                  bgcolor: "background.paper",
+                  px: 1.25,
+                  pt: 0.75,
+                  pb: 0.75,
+                 
+                }}
               >
-                <Button component="label" size="small" disabled={pending}>Tệp<input hidden type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.docx" onChange={(event) => { void attach(event.target.files); event.currentTarget.value = ""; }} /></Button>
                 <TextField
-                  autoFocus
                   fullWidth
                   multiline
                   minRows={1}
                   maxRows={4}
-                  size="small"
-                  label="Bạn cần hỗ trợ gì?"
-                  placeholder="Ví dụ: Lần khám gần nhất của tôi? Bệnh viện mở cửa lúc nào? Tôi bị đau đầu…"
+                  variant="outlined"
+                  placeholder={recording ? "Đang ghi âm…" : "Nhắn tin cho trợ lý"}
                   value={draft}
                   disabled={pending}
-                  slotProps={{ htmlInput: { maxLength: 2000 } }}
-                  helperText={`${draft.length}/2000 · Enter để gửi, Shift+Enter xuống dòng`}
+                  slotProps={{ htmlInput: { maxLength: 2000, "aria-label": "Tin nhắn cho trợ lý AI" } }}
+                  sx={{
+  "& .MuiOutlinedInput-root": {
+    p: 0.75,
+    alignItems: "flex-start",
+    "& fieldset": { border: 0 },
+    "&:hover fieldset": { border: 0 },
+    "&.Mui-focused fieldset": { border: 0 },
+  },
+  "& .MuiInputBase-input": {
+    p: 0.5,
+    lineHeight: 1.5,
+    maxHeight: 120,
+    overflowY: "auto",
+  },
+}}
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={(event) => {
                     if (
@@ -524,27 +518,54 @@ export function PatientChatWidget() {
                     }
                   }}
                 />
-                <Tooltip title={recording ? "Dừng và gửi ghi âm" : "Ghi âm triệu chứng hoặc câu hỏi"}>
-                  <span>
-                    <IconButton
-                      color={recording ? "error" : "default"}
-                      disabled={pending}
-                      onClick={() => void toggleRecording()}
-                      aria-label={recording ? "Dừng và gửi ghi âm" : "Bắt đầu ghi âm"}
-                    >
-                      {recording ? <StopIcon /> : <MicIcon />}
-                    </IconButton>
-                  </span>
-                </Tooltip>
-                <IconButton
-                  type="submit"
-                  color="primary"
-                  disabled={pending || !draft.trim() || recording}
-                  aria-label="Gửi triệu chứng"
+                <Stack
+                  direction="row"
+                  spacing={0.5}
+                  sx={{ alignItems: "center", justifyContent: "space-between", pl: 0.5 }}
                 >
-                  <SendIcon />
-                </IconButton>
-              </Stack>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ pl: 0.5, userSelect: "none" }}
+                  >
+                    {recording ? "Đang ghi âm · nhấn nút dừng để gửi" : `${draft.length}/2000`}
+                  </Typography>
+                  <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+                    <Tooltip title={recording ? "Dừng và gửi ghi âm" : "Ghi âm triệu chứng hoặc câu hỏi"}>
+                      <span>
+                        <IconButton
+                          color={recording ? "error" : "default"}
+                          disabled={pending}
+                          onClick={() => void toggleRecording()}
+                          aria-label={recording ? "Dừng và gửi ghi âm" : "Bắt đầu ghi âm"}
+                          sx={{
+                            width: 38,
+                            height: 38,
+                            bgcolor: recording ? "error.light" : "action.hover",
+                            "&:hover": { bgcolor: recording ? "error.light" : "action.selected" },
+                          }}
+                        >
+                          {recording ? <StopIcon /> : <MicIcon />}
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                    <IconButton
+                      type="submit"
+                      sx={{
+                        width: 38,
+                        height: 38,
+                        bgcolor: "primary.main",
+                        color: "primary.contrastText",
+                        "&:hover": { bgcolor: "primary.dark" },
+                      }}
+                      disabled={pending || !draft.trim() || recording}
+                      aria-label="Gửi triệu chứng"
+                    >
+                      {pending ? <CircularProgress size={18} color="inherit" /> : <SendIcon />}
+                    </IconButton>
+                  </Stack>
+                </Stack>
+              </Box>
             </Box>
           )}
         </Paper>

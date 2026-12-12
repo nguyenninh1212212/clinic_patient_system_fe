@@ -36,20 +36,12 @@ export interface ChatResponse {
 }
 
 export const aiChatApi = {
-  async upload(file: File): Promise<{id: string; status: string}> {
-    const form = new FormData(); form.append('file', file);
-    const { data } = await apiClient.post<ApiResponse<{id: string; status: string}>>('/ai/chat/upload', form, { headers: { 'Content-Type': 'multipart/form-data' } });
-    if (!data.data) throw new Error('Không nhận được mã tệp.');
-    return data.data;
-  },
-
-  async send(message: string, conversationId: string, documentIds: string[] = []): Promise<ChatResponse> {
+  async send(message: string, conversationId: string): Promise<ChatResponse> {
     const { data } = await apiClient.post<ApiResponse<ChatResponse>>(
       "/ai/chat",
       {
         message,
         conversation_id: conversationId,
-        document_ids: documentIds,
       },
       { timeout: 75000 },
     );
