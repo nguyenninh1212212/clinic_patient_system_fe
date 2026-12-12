@@ -379,7 +379,7 @@ export function PatientChatWidget() {
                     {triage && showTriage && response?.status !== "emergency" && (
                       <Box sx={{ mt: 1.5 }}>
                         {triage.status === "suggested" &&
-                        triage.suggested_department ? (
+                          triage.suggested_department ? (
                           <>
                             <Alert severity="info">
                               Khoa gợi ý:{" "}
@@ -478,7 +478,7 @@ export function PatientChatWidget() {
                   px: 1.25,
                   pt: 0.75,
                   pb: 0.75,
-                 
+
                 }}
               >
                 <TextField
@@ -492,20 +492,20 @@ export function PatientChatWidget() {
                   disabled={pending}
                   slotProps={{ htmlInput: { maxLength: 2000, "aria-label": "Tin nhắn cho trợ lý AI" } }}
                   sx={{
-  "& .MuiOutlinedInput-root": {
-    p: 0.75,
-    alignItems: "flex-start",
-    "& fieldset": { border: 0 },
-    "&:hover fieldset": { border: 0 },
-    "&.Mui-focused fieldset": { border: 0 },
-  },
-  "& .MuiInputBase-input": {
-    p: 0.5,
-    lineHeight: 1.5,
-    maxHeight: 120,
-    overflowY: "auto",
-  },
-}}
+                    "& .MuiOutlinedInput-root": {
+                      p: 0.75,
+                      alignItems: "flex-start",
+                      "& fieldset": { border: 0 },
+                      "&:hover fieldset": { border: 0 },
+                      "&.Mui-focused fieldset": { border: 0 },
+                    },
+                    "& .MuiInputBase-input": {
+                      p: 0.5,
+                      lineHeight: 1.5,
+                      maxHeight: 120,
+                      overflowY: "auto",
+                    },
+                  }}
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={(event) => {
                     if (
