@@ -1,0 +1,42 @@
+stage:
+  - build
+  - test
+  - deploy
+
+variables:
+  IMAGE_NAME: nguyenanninh/clinic_system_patient_fe
+  IMAGE_TAG: v0.0.1
+
+build:
+  stage: build
+  before_script:
+    - echo "Logging in to Docker Hub..."
+    - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
+  script:
+    - echo "Building the project..."
+    - docker build -t ${IMAGE_NAME}:${IMAGE_TAG} .
+    - docker push ${IMAGE_NAME}:${IMAGE_TAG}
+    - echo "Build completed and image pushed to Docker Hub."
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+deploy:
+  stage: deploy
+  before_script:
+    - echo "Preparing for deployment..."
+    - apk add --no-cache openssh-client
+    - mkdir -p ~/.ssh
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - cp "$SSH_KNOWN_HOSTS" ~/.ssh/known_hosts
+  script:
+    - echo "Deploying the application..."
+    - |
+      ssh "$VPS_USER@$VPS_HOST" "
+        cd /clinic/clinic_system_patient_fe &&
+        docker compose pull &&
+        docker compose up -d &&
+        docker compose ps
+      "
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
